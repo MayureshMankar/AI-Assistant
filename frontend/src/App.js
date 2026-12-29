@@ -11,129 +11,64 @@ import axios from 'axios';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
-// Free working models from OpenRouter (verified)
+// Fallback free models (dynamically replaced by live list from GET /api/models)
 const FREE_MODELS = [
   {
-    id: 'google/gemini-2.0-flash-exp:free',
-    name: 'Gemini 2.0 Flash',
-    type: 'multimodal',
-    context: '1M tokens',
-    description: 'Google\'s latest multimodal AI',
+    id: 'google/gemma-4-31b-it:free',
+    name: 'Gemma 4 31B IT',
+    type: 'general',
+    context: '262K tokens',
+    description: 'Google: Gemma 4 31B IT (free)',
     badge: 'Recommended'
   },
   {
-    id: 'qwen/qwen3-coder:free',
-    name: 'Qwen3 Coder',
-    type: 'programming',
-    context: '262K tokens',
-    description: 'Specialized coding assistant',
-    badge: 'Coding Expert'
-  },
-  {
-    id: 'deepseek/deepseek-r1:free',
-    name: 'DeepSeek R1',
+    id: 'z-ai/glm-5.3:free',
+    name: 'GLM 5.3',
     type: 'reasoning',
-    context: '163K tokens',
-    description: 'Advanced reasoning capabilities',
+    context: '1M tokens',
+    description: 'Z.AI: GLM 5.3 (free)',
     badge: 'Reasoning'
   },
   {
-    id: 'deepseek/deepseek-chat-v3-0324:free',
-    name: 'DeepSeek Chat V3',
+    id: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+    name: 'Nemotron 3 Ultra 550B',
+    type: 'reasoning',
+    context: '1M tokens',
+    description: 'NVIDIA: Nemotron 3 Ultra 550B (free)',
+    badge: 'Reasoning'
+  },
+  {
+    id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+    name: 'Nemotron 3 Nano Omni 30B',
+    type: 'reasoning',
+    context: '256K tokens',
+    description: 'NVIDIA: Nemotron 3 Nano Omni 30B Reasoning (free)',
+    badge: 'Reasoning'
+  },
+  {
+    id: 'google/gemma-4-26b-a4b-it:free',
+    name: 'Gemma 4 26B A4B IT',
     type: 'general',
-    context: '64K tokens',
-    description: 'General purpose conversational AI',
+    context: '262K tokens',
+    description: 'Google: Gemma 4 26B A4B IT (free)',
     badge: 'Fast'
   },
   {
-    id: 'tngtech/deepseek-r1t2-chimera:free',
-    name: 'DeepSeek R1T2 Chimera',
-    type: 'reasoning',
-    context: '163,840',
-    description: 'TNG: DeepSeek R1T2 Chimera (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'deepseek/deepseek-r1-0528:free',
-    name: 'DeepSeek R1 0528',
-    type: 'reasoning',
-    context: '163,840',
-    description: 'DeepSeek: R1 0528 (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'tngtech/deepseek-r1t-chimera:free',
-    name: 'DeepSeek R1T Chimera',
-    type: 'reasoning',
-    context: '163,840',
-    description: 'TNG: DeepSeek R1T Chimera (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'microsoft/mai-ds-r1:free',
-    name: 'MAI DS R1',
-    type: 'reasoning',
-    context: '163,840',
-    description: 'Microsoft: MAI DS R1 (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'deepseek/deepseek-r1:free',
-    name: 'DeepSeek R1',
-    type: 'reasoning',
-    context: '163,840',
-    description: 'DeepSeek: R1 (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'z-ai/glm-4.5-air:free',
-    name: 'GLM 4.5 Air',
-    type: 'reasoning',
-    context: '131,072',
-    description: 'Z.AI: GLM 4.5 Air (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'moonshotai/kimi-dev-72b:free',
-    name: 'Kimi Dev 72b',
-    type: 'reasoning',
-    context: '131,072',
-    description: 'Kimi Dev 72b (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'deepseek/deepseek-r1-0528-qwen3-8b:free',
-    name: 'Deepseek R1 0528 Qwen3 8B',
-    type: 'reasoning',
-    context: '131,072',
-    description: 'Deepseek R1 0528 Qwen3 8B (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'qwen/qwen3-235b-a22b:free',
-    name: 'Qwen3 235B A22B',
-    type: 'reasoning',
-    context: '131,072',
-    description: 'Qwen: Qwen3 235B A22B (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'moonshotai/kimi-vl-a3b-thinking:free',
-    name: 'Kimi VL A3B Thinking',
-    type: 'reasoning',
-    context: '131,072',
-    description: 'Moonshot AI: Kimi VL A3B Thinking (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'nvidia/llama-3.1-nemotron-ultra-253b-v1:free',
-    name: 'Llama 3.1 Nemotron Ultra 253B v1',
-    type: 'reasoning',
-    context: '131,072',
-    description: 'NVIDIA: Llama 3.1 Nemotron Ultra 253B v1 (free)',
+    id: 'nvidia/nemotron-3.5-lightning:free',
+    name: 'Nemotron 3.5 Lightning',
+    type: 'general',
+    context: '1M tokens',
+    description: 'NVIDIA: Nemotron 3.5 Lightning (free)',
     badge: 'Fast'
   }
 ];
+
+const formatContextLength = (tokens) => {
+  if (!tokens) return 'Unknown ctx';
+  if (tokens >= 1000000) return `${Math.round(tokens / 100000) / 10}M tokens`;
+  if (tokens >= 1000) return `${Math.round(tokens / 1000)}K tokens`;
+  return `${tokens} tokens`;
+};
 
 // Language detection patterns
 const LANGUAGE_PATTERNS = {
@@ -353,9 +288,9 @@ const ChatMessage = ({ message, onCopy, onApplyCode, onRegenerate }) => {
 };
 
 // Model Selector Component
-const ModelSelector = ({ selectedModel, onModelChange }) => {
+const ModelSelector = ({ models, selectedModel, onModelChange }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const currentModel = FREE_MODELS.find(m => m.id === selectedModel);
+  const currentModel = models.find(m => m.id === selectedModel) || models[0];
 
   return (
     <div className="relative">
@@ -375,7 +310,7 @@ const ModelSelector = ({ selectedModel, onModelChange }) => {
 
       {isOpen && (
         <div className="absolute top-full left-0 right-0 mt-2 bg-gray-800 border border-gray-600 rounded-lg shadow-2xl z-50 max-h-80 overflow-y-auto">
-          {FREE_MODELS.map(model => (
+          {models.map(model => (
             <button
               key={model.id}
               onClick={() => {
@@ -418,12 +353,40 @@ const ModelSelector = ({ selectedModel, onModelChange }) => {
 // Main Professional Chat Interface
 const ProfessionalChatInterface = () => {
   // Core state
-  const [selectedModel, setSelectedModel] = useState('google/gemini-2.0-flash-exp:free');
+  const [models, setModels] = useState(FREE_MODELS);
+  const [selectedModel, setSelectedModel] = useState(FREE_MODELS[0].id);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [conversationContext, setConversationContext] = useState([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // Fetch live free models from backend so retired OpenRouter models never break the UI
+  useEffect(() => {
+    let cancelled = false;
+    const loadModels = async () => {
+      try {
+        const res = await axios.get(`${API_BASE_URL}/api/models`, { timeout: 15000 });
+        const live = res.data?.models;
+        if (!cancelled && Array.isArray(live) && live.length > 0) {
+          const normalized = live.map((m, idx) => ({
+            id: m.id,
+            name: m.name || m.id,
+            type: m.type || 'general',
+            context: formatContextLength(m.max_tokens),
+            description: m.description || `${m.name || m.id} (free)`,
+            badge: idx === 0 ? 'Recommended' : (m.type === 'reasoning' ? 'Reasoning' : 'Free')
+          }));
+          setModels(normalized);
+          setSelectedModel(prev => (normalized.some(m => m.id === prev) ? prev : normalized[0].id));
+        }
+      } catch (err) {
+        console.warn('Could not load live models from backend, using fallback list:', err?.message);
+      }
+    };
+    loadModels();
+    return () => { cancelled = true; };
+  }, []);
 
   // Session ID state
   const [sessionId, setSessionId] = useState(() => {
@@ -534,7 +497,7 @@ I'm your advanced AI coding companion, ready to help you with:
           content: `You are a professional AI coding assistant with expertise in software development, architecture, and best practices. You provide detailed, accurate, and actionable coding assistance.
 
 Current session context:
-- Model: ${FREE_MODELS.find(m => m.id === selectedModel)?.name}
+- Model: ${models.find(m => m.id === selectedModel)?.name || selectedModel}
 - Session: ${sessionId}
 - Conversation length: ${conversationContext.length} messages
 
@@ -567,14 +530,17 @@ Guidelines:
       });
 
       addMessage(response.data.response, 'assistant', {
-        model: selectedModel,
-        session_id: sessionId
+        model: response.data.model_used || selectedModel,
+        session_id: response.data.session_id || sessionId
       });
 
     } catch (error) {
       console.error('Error:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Connection error occurred';
-      addMessage(`🚨 **Error**: ${errorMessage}\n\nPlease try again or check your connection.`, 'system');
+      const isNetwork = error.message === 'Network Error' || error.code === 'ERR_NETWORK';
+      const errorMessage = isNetwork
+        ? 'Could not reach the backend server. If hosted on a free tier (Render/Koyeb), it may still be waking up — wait ~30 seconds and try again.'
+        : (error.response?.data?.detail || error.message || 'Connection error occurred');
+      addMessage(`🚨 **Error**: ${errorMessage}`, 'system');
     } finally {
       setIsLoading(false);
     }
@@ -677,6 +643,7 @@ Guidelines:
             <div className="p-4">
               <div className="text-xs text-gray-400 mb-3 font-medium">AI MODEL</div>
               <ModelSelector
+                models={models}
                 selectedModel={selectedModel}
                 onModelChange={setSelectedModel}
               />
@@ -730,7 +697,7 @@ Guidelines:
                   <h2 className="text-xl font-bold">Professional AI Assistant</h2>
                   <div className="flex items-center space-x-2 text-sm text-gray-400">
                     <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
-                    <span>Online • {FREE_MODELS.find(m => m.id === selectedModel)?.name}</span>
+                    <span>Online • {models.find(m => m.id === selectedModel)?.name || selectedModel}</span>
                   </div>
                 </div>
               </div>

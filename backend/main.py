@@ -9,6 +9,7 @@ import ast
 import json
 import asyncio
 import aiofiles
+import httpx
 from dotenv import load_dotenv
 from openai import OpenAI
 import subprocess
@@ -24,6 +25,7 @@ import re
 from pathlib import Path
 import zipfile
 import shutil
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from database import get_db, SessionLocal, initialize_database
 from models import ChatSession, ChatMessage, CodeExecution, CodeAnalysis, FileUpload, APIUsage
@@ -85,39 +87,102 @@ SUPPORTED_LANGUAGES = {
     "bash": {"extension": ".sh", "command": ["bash"], "timeout": 5}
 }
 
-# Enhanced free models that are working
+# Verified live free fallback models from OpenRouter (used if live catalog fetch fails)
 ENHANCED_MODELS = {
-    "google/gemini-2.0-flash-exp:free": {
-        "type": "multimodal",
+    "google/gemma-4-31b-it:free": {
+        "type": "general",
+        "code_analysis": True,
+        "max_tokens": 262144,
+        "description": "Google: Gemma 4 31B IT (free)"
+    },
+    "z-ai/glm-5.3:free": {
+        "type": "reasoning",
         "code_analysis": True,
         "max_tokens": 1048576,
-        "description": "Google: Gemini 2.0 Flash Experimental (free)"
+        "description": "Z.AI: GLM 5.3 (free)"
     },
-    "qwen/qwen-2.5-coder-32b-instruct:free": {
-        "type": "programming",
+    "nvidia/nemotron-3-ultra-550b-a55b:free": {
+        "type": "reasoning",
         "code_analysis": True,
-        "max_tokens": 32768,
-        "description": "Qwen: Qwen2.5 Coder 32B Instruct (free)"
+        "max_tokens": 1000000,
+        "description": "NVIDIA: Nemotron 3 Ultra 550B (free)"
     },
-    "meta-llama/llama-3.2-3b-instruct:free": {
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "type": "reasoning",
+        "code_analysis": True,
+        "max_tokens": 256000,
+        "description": "NVIDIA: Nemotron 3 Nano Omni 30B Reasoning (free)"
+    },
+    "google/gemma-4-26b-a4b-it:free": {
         "type": "general",
         "code_analysis": True,
-        "max_tokens": 131072,
-        "description": "Meta: Llama 3.2 3B Instruct (free)"
+        "max_tokens": 262144,
+        "description": "Google: Gemma 4 26B A4B IT (free)"
     },
-    "microsoft/phi-3-mini-128k-instruct:free": {
+    "nvidia/nemotron-3.5-lightning:free": {
         "type": "general",
         "code_analysis": True,
-        "max_tokens": 128000,
-        "description": "Microsoft: Phi-3 Mini 128K Instruct (free)"
-    },
-    "huggingfaceh4/zephyr-7b-beta:free": {
-        "type": "general",
-        "code_analysis": True,
-        "max_tokens": 32768,
-        "description": "HuggingFace: Zephyr 7B Beta (free)"
+        "max_tokens": 1000000,
+        "description": "NVIDIA: Nemotron 3.5 Lightning (free)"
     }
 }
+
+# In-memory cache for live OpenRouter :free models
+_MODELS_CACHE: Dict[str, Any] = {"models": None, "fetched_at": 0.0}
+_MODELS_CACHE_TTL_SECONDS = 1800  # 30 minutes
+
+
+async def get_available_free_models(force_refresh: bool = False) -> Dict[str, Dict[str, Any]]:
+    """Fetch live :free models from OpenRouter with caching and fallback."""
+    now = time.time()
+    if (
+        not force_refresh
+        and _MODELS_CACHE["models"]
+        and (now - _MODELS_CACHE["fetched_at"] < _MODELS_CACHE_TTL_SECONDS)
+    ):
+        return _MODELS_CACHE["models"]
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get("https://openrouter.ai/api/v1/models")
+            resp.raise_for_status()
+            payload = resp.json()
+
+        live_models: Dict[str, Dict[str, Any]] = {}
+        for item in payload.get("data", []):
+            model_id = item.get("id", "")
+            # Skip aliases starting with '~' and keep only active ':free' models
+            if not model_id.endswith(":free") or model_id.startswith("~"):
+                continue
+            name = item.get("name") or model_id.split("/")[-1].replace(":free", "").replace("-", " ").title()
+            ctx = item.get("context_length") or 131072
+            model_type = "reasoning" if "reason" in model_id.lower() or "glm" in model_id.lower() or "ultra" in model_id.lower() else (
+                "multimodal" if "vl" in model_id.lower() or "omni" in model_id.lower() else "general"
+            )
+            live_models[model_id] = {
+                "name": name.replace(" (free)", "").strip(),
+                "type": model_type,
+                "code_analysis": True,
+                "max_tokens": ctx,
+                "description": f"{name}" if "(free)" in name.lower() else f"{name} (free)"
+            }
+
+        if live_models:
+            # Put verified favorites first for a clean default ordering
+            ordered: Dict[str, Dict[str, Any]] = {}
+            for preferred_id in ENHANCED_MODELS:
+                if preferred_id in live_models:
+                    ordered[preferred_id] = live_models[preferred_id]
+            for mid, info in live_models.items():
+                if mid not in ordered:
+                    ordered[mid] = info
+            _MODELS_CACHE["models"] = ordered
+            _MODELS_CACHE["fetched_at"] = now
+            return ordered
+    except Exception as e:
+        logger.warning(f"Failed to refresh live OpenRouter models, using fallback: {e}")
+
+    return _MODELS_CACHE["models"] or ENHANCED_MODELS
 
 # Language detection patterns for auto-detection
 LANGUAGE_PATTERNS = {
@@ -296,34 +361,35 @@ def calculate_complexity(tree) -> int:
     return complexity
 
 async def get_ai_response(prompt: str, model: str = None, **kwargs) -> str:
-    """Enhanced AI response with better error handling"""
+    """Enhanced AI response with live model fallback and better error handling"""
     if not OPENROUTER_API_KEY:
         return "AI service not configured. Please provide a valid OpenRouter API key."
-    
-    # Use the first available model if none specified
-    if not model or model not in ENHANCED_MODELS:
-        model = list(ENHANCED_MODELS.keys())[0]
-    
+
+    available_models = await get_available_free_models()
+    if not model or model not in available_models:
+        model = next(iter(available_models.keys()), DEFAULT_MODEL)
+
     try:
         client = OpenAI(
             api_key=OPENROUTER_API_KEY,
             base_url="https://openrouter.ai/api/v1"
         )
-        
-        model_config = ENHANCED_MODELS.get(model, list(ENHANCED_MODELS.values())[0])
-        
+
+        model_config = available_models.get(model, {"max_tokens": 32768})
+        max_out = kwargs.get("max_tokens", min(4000, max(1024, model_config["max_tokens"] // 2)))
+
         response = client.chat.completions.create(
             model=model,
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=kwargs.get("max_tokens", min(4000, model_config["max_tokens"] // 2)),
+            max_tokens=min(max_out, 4096),
             temperature=kwargs.get("temperature", 0.7)
         )
-        
+
         return response.choices[0].message.content
-        
+
     except Exception as e:
-        logger.error(f"AI API error: {str(e)}")
-        return f"AI service error: {str(e)}. Please try again or check your API configuration."
+        logger.error(f"AI API error for model '{model}': {str(e)}")
+        return f"AI service error ({model}): {str(e)}. Please try another model or retry."
 
 # Database initialization on startup
 @app.on_event("startup")
@@ -358,8 +424,9 @@ async def root():
 
 @app.get("/api/health")
 async def health_check():
-    """Health check with working free models information"""
+    """Health check with live working free models information"""
     try:
+        available_models = await get_available_free_models()
         return {
             "status": "online",
             "version": "2.0.0-enhanced",
@@ -371,10 +438,10 @@ async def health_check():
                 "free_models": True,
                 "code_execution": True
             },
-            "free_models": list(ENHANCED_MODELS.keys()),
-            "models_count": len(ENHANCED_MODELS),
+            "free_models": list(available_models.keys()),
+            "models_count": len(available_models),
             "supported_languages": list(LANGUAGE_PATTERNS.keys()),
-            "max_context": max(model['max_tokens'] for model in ENHANCED_MODELS.values()),
+            "max_context": max((m["max_tokens"] for m in available_models.values()), default=131072),
             "api_key_configured": bool(OPENROUTER_API_KEY),
             "timestamp": datetime.utcnow().isoformat()
         }
@@ -387,21 +454,22 @@ async def health_check():
 
 @app.get("/api/models")
 async def get_free_models():
-    """Get list of available free models"""
+    """Get live list of available free models from OpenRouter"""
+    available_models = await get_available_free_models()
     return {
         "models": [
             {
                 "id": model_id,
-                "name": model_id.split('/')[-1].replace(':free', '').replace('-', ' ').title(),
+                "name": model_info.get("name") or model_id.split('/')[-1].replace(':free', '').replace('-', ' ').title(),
                 "type": model_info["type"],
                 "max_tokens": model_info["max_tokens"],
                 "description": model_info["description"],
                 "free": True,
                 "code_analysis": model_info["code_analysis"]
             }
-            for model_id, model_info in ENHANCED_MODELS.items()
+            for model_id, model_info in available_models.items()
         ],
-        "total": len(ENHANCED_MODELS),
+        "total": len(available_models),
         "timestamp": datetime.utcnow().isoformat()
     }
 
@@ -443,45 +511,47 @@ DEFAULT_MODEL = list(ENHANCED_MODELS.keys())[0]
 
 @app.post("/api/chat")
 async def enhanced_chat(request: EnhancedChatRequest, db: Session = Depends(get_db)):
+    model_to_use = DEFAULT_MODEL
+    session_uuid = None
+    db_available = True
     try:
-
-        # Validate UUID if provided
-
-        session_uuid = None
+        # Resolve/create session UUID safely (never block chat if DB is down or SSL drops)
         if request.session_id:
             try:
                 session_uuid = UUID(str(request.session_id))
-
-                # Check if session exists, create if not
-                existing_session = db.query(ChatSession).filter_by(id=session_uuid).first()
-                if not existing_session:
-                    new_session = ChatSession(
-                        id=session_uuid,
-                        user_id=None,
-                        session_name="Chat Session",
-                        mode="chat"
-                    )
-                    db.add(new_session)
-                    db.commit()
-            except (ValueError, Exception) as e:
-                logger.warning(f"Invalid session_id, creating new: {e}")
-                session_uuid = None
-
-        # Create new session if needed
-        if not session_uuid:
+            except ValueError:
+                logger.warning(f"Invalid session_id format '{request.session_id}', generating new UUID")
+                session_uuid = uuid.uuid4()
+        else:
             session_uuid = uuid.uuid4()
-            new_session = ChatSession(
-                id=session_uuid,
-                user_id=None,
-                session_name="New Chat Session",
-                mode="chat"
-            )
-            db.add(new_session)
-            db.commit()
 
-        # Validate model
-        model_to_use = request.model if request.model and request.model in ENHANCED_MODELS else DEFAULT_MODEL
-        model_info = ENHANCED_MODELS[model_to_use]
+        try:
+            existing_session = db.query(ChatSession).filter_by(id=session_uuid).first()
+            if not existing_session:
+                new_session = ChatSession(
+                    id=session_uuid,
+                    user_id=None,
+                    session_name="Chat Session",
+                    mode="chat"
+                )
+                db.add(new_session)
+                db.commit()
+        except Exception as db_error:
+            logger.warning(f"Database unavailable during session lookup/create; continuing statelessly: {db_error}")
+            db_available = False
+            try:
+                db.rollback()
+            except Exception:
+                pass
+
+        # Validate model against live OpenRouter :free catalog
+        available_models = await get_available_free_models()
+        model_to_use = (
+            request.model
+            if request.model and request.model in available_models
+            else next(iter(available_models.keys()), DEFAULT_MODEL)
+        )
+        model_info = available_models.get(model_to_use, {"description": model_to_use, "max_tokens": 131072})
 
         # Build context
         context_parts = []
@@ -530,59 +600,59 @@ Your capabilities:
             max_tokens=request.max_tokens
         )
 
-        # Save to database (with error handling)
-        try:
-            # Save user message
-            user_message = ChatMessage(
-                session_id=session_uuid,
-                role="user",
-                content=request.message,
-                model_used=model_to_use
-            )
-            db.add(user_message)
-            
-            # Save assistant response
-            assistant_message = ChatMessage(
-                session_id=session_uuid,
-                role="assistant", 
-                content=ai_response,
-                model_used=model_to_use
-            )
-            db.add(assistant_message)
-            
-            # Log API usage
-            api_usage = APIUsage(
-                session_id=session_uuid,
-                endpoint="/api/chat",
-                method="POST",
-                model_used=model_to_use,
-                status_code=200
-            )
-            db.add(api_usage)
-            
-            db.commit()
-        except Exception as db_error:
-            logger.warning(f"Database save failed: {db_error}")
-            db.rollback()
+        # Save to database only if DB was reachable (best-effort)
+        if db_available:
+            try:
+                user_message = ChatMessage(
+                    session_id=session_uuid,
+                    role="user",
+                    content=request.message,
+                    model_used=model_to_use
+                )
+                db.add(user_message)
+                
+                assistant_message = ChatMessage(
+                    session_id=session_uuid,
+                    role="assistant", 
+                    content=ai_response,
+                    model_used=model_to_use
+                )
+                db.add(assistant_message)
+                
+                api_usage = APIUsage(
+                    session_id=session_uuid,
+                    endpoint="/api/chat",
+                    method="POST",
+                    model_used=model_to_use,
+                    status_code=200
+                )
+                db.add(api_usage)
+                
+                db.commit()
+            except Exception as db_error:
+                logger.warning(f"Database save failed: {db_error}")
+                try:
+                    db.rollback()
+                except Exception:
+                    pass
 
         return {
             "response": ai_response,
             "model_used": model_to_use,
             "session_id": str(session_uuid),
             "context_included": bool(request.context),
-
+            "persisted": db_available,
             "detected_language": detect_language(request.message) if "```" in request.message else None,
             "timestamp": datetime.utcnow().isoformat()
         }
 
     except Exception as e:
-
         logger.error(f"Enhanced chat error: {e}\n{traceback.format_exc()}")
         return {
             "response": f"I encountered an error: {str(e)}. Please try again.",
             "error": str(e),
-            "model_used": model_to_use if 'model_to_use' in locals() else DEFAULT_MODEL,
-            "session_id": str(session_uuid) if 'session_uuid' in locals() and session_uuid else None
+            "model_used": model_to_use,
+            "session_id": str(session_uuid) if session_uuid else None
         }
 
 
@@ -1182,7 +1252,7 @@ async def enhanced_health_check():
         db_status = "unknown"
         try:
             db = SessionLocal()
-            db.execute("SELECT 1")
+            db.execute(text("SELECT 1"))
             db.close()
             db_status = "connected"
         except Exception as e:
