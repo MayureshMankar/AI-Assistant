@@ -414,7 +414,7 @@ async def call_gemini_api(prompt: str, model_id: str, **kwargs) -> str:
             "maxOutputTokens": min(int(kwargs.get("max_tokens", 2048)), 8192),
         },
     }
-    async with httpx.AsyncClient(timeout=60.0) as client:
+    async with httpx.AsyncClient(timeout=20.0) as client:
         resp = await client.post(url, params={"key": GEMINI_API_KEY}, json=payload)
         if resp.status_code != 200:
             raise RuntimeError(f"Gemini HTTP {resp.status_code}: {resp.text[:300]}")
@@ -442,7 +442,7 @@ async def call_openrouter_api(prompt: str, model_id: str, max_tokens: int = 2048
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
     }
-    async with httpx.AsyncClient(timeout=45.0) as client:
+    async with httpx.AsyncClient(timeout=15.0) as client:
         resp = await client.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload)
         if resp.status_code != 200:
             raise RuntimeError(f"OpenRouter HTTP {resp.status_code}: {resp.text[:300]}")
@@ -474,9 +474,8 @@ async def call_single_model(prompt: str, model_id: str, **kwargs) -> str:
 
 
 def _get_round_robin_candidates(available_models: Dict[str, Dict[str, Any]], requested_model: Optional[str]) -> List[str]:
-    """Order candidate models using round-robin rotation, skipping models on cooldown."""
+    """Tiered round-robin: rotate fast Tier-1 Gemini Flash models first, then OpenRouter fallbacks."""
     now = time.time()
-    # Keep only models whose provider API key is configured
     pool = [
         mid for mid in available_models.keys()
         if (mid.startswith("gemini/") and GEMINI_API_KEY) or (not mid.startswith("gemini/") and OPENROUTER_API_KEY)
@@ -484,22 +483,28 @@ def _get_round_robin_candidates(available_models: Dict[str, Dict[str, Any]], req
     if not pool:
         return []
 
-    healthy = [mid for mid in pool if _MODEL_COOLDOWNS.get(mid, 0.0) <= now]
-    candidates = healthy if healthy else pool  # If all on cooldown, try pool anyway
+    fast_tier_ids = {"gemini/gemini-3-flash-preview", "gemini/gemini-flash-lite-latest"}
+    fast_healthy = [mid for mid in pool if mid in fast_tier_ids and _MODEL_COOLDOWNS.get(mid, 0.0) <= now]
+    other_healthy = [mid for mid in pool if mid not in fast_tier_ids and _MODEL_COOLDOWNS.get(mid, 0.0) <= now]
 
-    start = _ROUND_ROBIN_STATE["index"] % len(candidates)
-    _ROUND_ROBIN_STATE["index"] = (start + 1) % len(candidates)
-    rotated = candidates[start:] + candidates[:start]
+    ordered: List[str] = []
+    if fast_healthy:
+        start = _ROUND_ROBIN_STATE["index"] % len(fast_healthy)
+        _ROUND_ROBIN_STATE["index"] = (start + 1) % len(fast_healthy)
+        ordered.extend(fast_healthy[start:] + fast_healthy[:start])
+    if other_healthy:
+        ordered.extend(other_healthy)
+    if not ordered:
+        ordered = pool
 
-    # Honor explicit non-auto model request first, with round-robin pool as automatic failover
     if requested_model and requested_model != VIRTUAL_MODEL_ID and requested_model in pool:
-        rotated = [requested_model] + [m for m in rotated if m != requested_model]
+        ordered = [requested_model] + [m for m in ordered if m != requested_model]
 
-    return rotated
+    return ordered
 
 
 async def get_ai_response_with_meta(prompt: str, model: str = VIRTUAL_MODEL_ID, **kwargs) -> tuple[str, str]:
-    """Route via virtual 'auto' round-robin pool with automatic cooldown & failover."""
+    """Route via virtual 'auto' tiered round-robin pool with fast failover and cooldowns."""
     if not GEMINI_API_KEY and not OPENROUTER_API_KEY:
         return ("AI service not configured. Please provide GEMINI_API_KEY or OPENROUTER_API_KEY.", VIRTUAL_MODEL_ID)
 
@@ -509,8 +514,8 @@ async def get_ai_response_with_meta(prompt: str, model: str = VIRTUAL_MODEL_ID, 
         return ("No AI models are currently configured with valid API keys.", VIRTUAL_MODEL_ID)
 
     errors: List[str] = []
-    # Try up to 6 models before giving up so requests stay snappy
-    for candidate in candidates[:6]:
+    # Cap at 4 attempts with short timeouts so worst-case latency stays snappy
+    for candidate in candidates[:4]:
         try:
             text_out = await call_single_model(prompt, candidate, **kwargs)
             logger.info(f"✅ Auto router served response via '{candidate}'")
