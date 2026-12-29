@@ -11,79 +11,15 @@ import axios from 'axios';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 
-// Fallback free models (dynamically replaced by live list from GET /api/models)
+// Single virtual model backed by backend round-robin router with automatic failover
 const FREE_MODELS = [
   {
-    id: 'gemini/gemini-3-flash-preview',
-    name: 'Gemini 3 Flash',
-    type: 'multimodal',
-    context: '1M tokens',
-    description: 'Google AI Studio: Gemini 3 Flash Preview (fast, free tier)',
-    badge: 'Recommended'
-  },
-  {
-    id: 'gemini/gemini-flash-lite-latest',
-    name: 'Gemini Flash-Lite',
-    type: 'general',
-    context: '1M tokens',
-    description: 'Google AI Studio: Gemini Flash-Lite Latest (ultra fast, free tier)',
-    badge: 'Fast'
-  },
-  {
-    id: 'gemini/gemini-3.1-pro-preview',
-    name: 'Gemini 3.1 Pro',
-    type: 'reasoning',
-    context: '1M tokens',
-    description: 'Google AI Studio: Gemini 3.1 Pro Preview (reasoning)',
-    badge: 'Reasoning'
-  },
-  {
-    id: 'google/gemma-4-31b-it:free',
-    name: 'Gemma 4 31B IT',
-    type: 'general',
-    context: '262K tokens',
-    description: 'Google: Gemma 4 31B IT (free)',
-    badge: 'Free'
-  },
-  {
-    id: 'z-ai/glm-5.3:free',
-    name: 'GLM 5.3',
-    type: 'reasoning',
-    context: '1M tokens',
-    description: 'Z.AI: GLM 5.3 (free)',
-    badge: 'Reasoning'
-  },
-  {
-    id: 'nvidia/nemotron-3-ultra-550b-a55b:free',
-    name: 'Nemotron 3 Ultra 550B',
-    type: 'reasoning',
-    context: '1M tokens',
-    description: 'NVIDIA: Nemotron 3 Ultra 550B (free)',
-    badge: 'Reasoning'
-  },
-  {
-    id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
-    name: 'Nemotron 3 Nano Omni 30B',
-    type: 'reasoning',
-    context: '256K tokens',
-    description: 'NVIDIA: Nemotron 3 Nano Omni 30B Reasoning (free)',
-    badge: 'Reasoning'
-  },
-  {
-    id: 'google/gemma-4-26b-a4b-it:free',
-    name: 'Gemma 4 26B A4B IT',
-    type: 'general',
-    context: '262K tokens',
-    description: 'Google: Gemma 4 26B A4B IT (free)',
-    badge: 'Fast'
-  },
-  {
-    id: 'nvidia/nemotron-3.5-lightning:free',
-    name: 'Nemotron 3.5 Lightning',
-    type: 'general',
-    context: '1M tokens',
-    description: 'NVIDIA: Nemotron 3.5 Lightning (free)',
-    badge: 'Fast'
+    id: 'auto',
+    name: 'Auto',
+    type: 'smart-router',
+    context: 'Up to 1M tokens',
+    description: 'Smart round-robin router with automatic failover',
+    badge: 'Auto'
   }
 ];
 
@@ -311,65 +247,28 @@ const ChatMessage = ({ message, onCopy, onApplyCode, onRegenerate }) => {
   );
 };
 
-// Model Selector Component
-const ModelSelector = ({ models, selectedModel, onModelChange }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const currentModel = models.find(m => m.id === selectedModel) || models[0];
+// Single Virtual Model Display Component (backed by backend round-robin router)
+const ModelSelector = ({ models, poolSize }) => {
+  const currentModel = models[0];
 
   return (
     <div className="relative">
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center space-x-3 w-full p-3 bg-gray-700/50 hover:bg-gray-700 rounded-lg transition-colors border border-gray-600"
-      >
+      <div className="flex items-center space-x-3 w-full p-3 bg-gray-700/50 rounded-lg border border-gray-600">
         <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-blue-500 rounded-lg flex items-center justify-center">
           <Brain className="w-4 h-4 text-white" />
         </div>
         <div className="flex-1 text-left">
-          <div className="text-sm font-medium text-white">{currentModel?.name}</div>
-          <div className="text-xs text-gray-400">{currentModel?.description}</div>
+          <div className="text-sm font-medium text-white flex items-center space-x-2">
+            <span>{currentModel?.name || 'Auto'}</span>
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-green-500/20 text-green-300">
+              Smart Router
+            </span>
+          </div>
+          <div className="text-xs text-gray-400">
+            Round-robin failover{poolSize ? ` • ${poolSize} live models` : ''}
+          </div>
         </div>
-        <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-
-      {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-gray-800 border border-gray-600 rounded-lg shadow-2xl z-50 max-h-80 overflow-y-auto">
-          {models.map(model => (
-            <button
-              key={model.id}
-              onClick={() => {
-                onModelChange(model.id);
-                setIsOpen(false);
-              }}
-              className={`w-full p-4 text-left hover:bg-gray-700 transition-colors border-b border-gray-700 last:border-b-0 ${
-                selectedModel === model.id ? 'bg-gray-700' : ''
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-sm font-medium text-white flex items-center space-x-2">
-                    <span>{model.name}</span>
-                    {model.badge && (
-                      <span className={`text-xs px-2 py-1 rounded-full ${
-                        model.badge === 'Recommended' ? 'bg-green-500/20 text-green-300' :
-                        model.badge === 'Coding Expert' ? 'bg-blue-500/20 text-blue-300' :
-                        model.badge === 'Reasoning' ? 'bg-purple-500/20 text-purple-300' :
-                        'bg-gray-500/20 text-gray-300'
-                      }`}>
-                        {model.badge}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs text-gray-400 mt-1">{model.description}</div>
-                  <div className="text-xs text-gray-500 mt-1">
-                    {model.context} • {model.type}
-                  </div>
-                </div>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
+      </div>
     </div>
   );
 };
@@ -378,34 +277,28 @@ const ModelSelector = ({ models, selectedModel, onModelChange }) => {
 const ProfessionalChatInterface = () => {
   // Core state
   const [models, setModels] = useState(FREE_MODELS);
-  const [selectedModel, setSelectedModel] = useState(FREE_MODELS[0].id);
+  const [poolSize, setPoolSize] = useState(0);
+  const [selectedModel, setSelectedModel] = useState('auto');
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [conversationContext, setConversationContext] = useState([]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  // Fetch live free models from backend so retired OpenRouter models never break the UI
+  // Fetch virtual model & live pool count from backend
   useEffect(() => {
     let cancelled = false;
     const loadModels = async () => {
       try {
         const res = await axios.get(`${API_BASE_URL}/api/models`, { timeout: 15000 });
-        const live = res.data?.models;
-        if (!cancelled && Array.isArray(live) && live.length > 0) {
-          const normalized = live.map((m, idx) => ({
-            id: m.id,
-            name: m.name || m.id,
-            type: m.type || 'general',
-            context: formatContextLength(m.max_tokens),
-            description: m.description || `${m.name || m.id} (free)`,
-            badge: idx === 0 ? 'Recommended' : (m.type === 'reasoning' ? 'Reasoning' : 'Free')
-          }));
-          setModels(normalized);
-          setSelectedModel(prev => (normalized.some(m => m.id === prev) ? prev : normalized[0].id));
+        if (!cancelled) {
+          const total = res.data?.total || res.data?.models?.length || 0;
+          setPoolSize(total);
+          setSelectedModel('auto');
+          setModels(FREE_MODELS);
         }
       } catch (err) {
-        console.warn('Could not load live models from backend, using fallback list:', err?.message);
+        console.warn('Could not fetch model pool status:', err?.message);
       }
     };
     loadModels();
@@ -668,8 +561,7 @@ Guidelines:
               <div className="text-xs text-gray-400 mb-3 font-medium">AI MODEL</div>
               <ModelSelector
                 models={models}
-                selectedModel={selectedModel}
-                onModelChange={setSelectedModel}
+                poolSize={poolSize}
               />
             </div>
 

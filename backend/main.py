@@ -152,9 +152,21 @@ ENHANCED_MODELS = {
     }
 }
 
-# In-memory cache for live OpenRouter :free models
+# In-memory cache & round-robin state for virtual "auto" model router
 _MODELS_CACHE: Dict[str, Any] = {"models": None, "fetched_at": 0.0}
 _MODELS_CACHE_TTL_SECONDS = 1800  # 30 minutes
+_MODEL_COOLDOWNS: Dict[str, float] = {}  # model_id -> unix timestamp when eligible again
+_ROUND_ROBIN_STATE: Dict[str, int] = {"index": 0}
+VIRTUAL_MODEL_ID = "auto"
+VIRTUAL_MODEL_INFO = {
+    "id": VIRTUAL_MODEL_ID,
+    "name": "Auto",
+    "type": "smart-router",
+    "max_tokens": 1048576,
+    "description": "Smart round-robin router with automatic failover",
+    "free": True,
+    "code_analysis": True,
+}
 
 
 async def get_available_free_models(force_refresh: bool = False) -> Dict[str, Dict[str, Any]]:
@@ -418,50 +430,107 @@ async def call_gemini_api(prompt: str, model_id: str, **kwargs) -> str:
     return text_out.strip()
 
 
-async def get_ai_response(prompt: str, model: str = None, **kwargs) -> str:
-    """Route requests to Google AI Studio (Gemini) or OpenRouter with live fallback."""
+async def call_openrouter_api(prompt: str, model_id: str, max_tokens: int = 2048, temperature: float = 0.7) -> str:
+    """Call OpenRouter chat completions asynchronously (non-blocking)."""
+    payload = {
+        "model": model_id,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": min(int(max_tokens), 4096),
+        "temperature": temperature,
+    }
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    async with httpx.AsyncClient(timeout=45.0) as client:
+        resp = await client.post("https://openrouter.ai/api/v1/chat/completions", headers=headers, json=payload)
+        if resp.status_code != 200:
+            raise RuntimeError(f"OpenRouter HTTP {resp.status_code}: {resp.text[:300]}")
+        data = resp.json()
+
+    choices = data.get("choices") or []
+    if not choices:
+        raise RuntimeError("OpenRouter returned no choices.")
+    content = (choices[0].get("message") or {}).get("content") or ""
+    if not content.strip():
+        raise RuntimeError("OpenRouter returned an empty response.")
+    return content.strip()
+
+
+async def call_single_model(prompt: str, model_id: str, **kwargs) -> str:
+    """Dispatch a single completion call to Gemini or OpenRouter."""
+    if model_id.startswith("gemini/"):
+        if not GEMINI_API_KEY:
+            raise RuntimeError("GEMINI_API_KEY not configured")
+        return await call_gemini_api(prompt, model_id, **kwargs)
+    if not OPENROUTER_API_KEY:
+        raise RuntimeError("OPENROUTER_API_KEY not configured")
+    return await call_openrouter_api(
+        prompt,
+        model_id,
+        max_tokens=kwargs.get("max_tokens", 2048),
+        temperature=kwargs.get("temperature", 0.7),
+    )
+
+
+def _get_round_robin_candidates(available_models: Dict[str, Dict[str, Any]], requested_model: Optional[str]) -> List[str]:
+    """Order candidate models using round-robin rotation, skipping models on cooldown."""
+    now = time.time()
+    # Keep only models whose provider API key is configured
+    pool = [
+        mid for mid in available_models.keys()
+        if (mid.startswith("gemini/") and GEMINI_API_KEY) or (not mid.startswith("gemini/") and OPENROUTER_API_KEY)
+    ]
+    if not pool:
+        return []
+
+    healthy = [mid for mid in pool if _MODEL_COOLDOWNS.get(mid, 0.0) <= now]
+    candidates = healthy if healthy else pool  # If all on cooldown, try pool anyway
+
+    start = _ROUND_ROBIN_STATE["index"] % len(candidates)
+    _ROUND_ROBIN_STATE["index"] = (start + 1) % len(candidates)
+    rotated = candidates[start:] + candidates[:start]
+
+    # Honor explicit non-auto model request first, with round-robin pool as automatic failover
+    if requested_model and requested_model != VIRTUAL_MODEL_ID and requested_model in pool:
+        rotated = [requested_model] + [m for m in rotated if m != requested_model]
+
+    return rotated
+
+
+async def get_ai_response_with_meta(prompt: str, model: str = VIRTUAL_MODEL_ID, **kwargs) -> tuple[str, str]:
+    """Route via virtual 'auto' round-robin pool with automatic cooldown & failover."""
     if not GEMINI_API_KEY and not OPENROUTER_API_KEY:
-        return "AI service not configured. Please provide GEMINI_API_KEY or OPENROUTER_API_KEY."
+        return ("AI service not configured. Please provide GEMINI_API_KEY or OPENROUTER_API_KEY.", VIRTUAL_MODEL_ID)
 
     available_models = await get_available_free_models()
-    if not model or model not in available_models:
-        model = next(iter(available_models.keys()), DEFAULT_MODEL)
+    candidates = _get_round_robin_candidates(available_models, model)
+    if not candidates:
+        return ("No AI models are currently configured with valid API keys.", VIRTUAL_MODEL_ID)
 
-    # Route Gemini models directly to Google AI Studio
-    if model.startswith("gemini/") and GEMINI_API_KEY:
+    errors: List[str] = []
+    # Try up to 6 models before giving up so requests stay snappy
+    for candidate in candidates[:6]:
         try:
-            return await call_gemini_api(prompt, model, **kwargs)
+            text_out = await call_single_model(prompt, candidate, **kwargs)
+            logger.info(f"✅ Auto router served response via '{candidate}'")
+            return (text_out, candidate)
         except Exception as e:
-            logger.error(f"Gemini API error for model '{model}': {str(e)}")
-            return f"AI service error ({model}): {str(e)}. Please try another model or retry."
+            err_msg = str(e)
+            # Longer cooldown for retired/missing models (404), shorter for rate limits/transient issues
+            cooldown = 300 if "HTTP 404" in err_msg else 90
+            _MODEL_COOLDOWNS[candidate] = time.time() + cooldown
+            logger.warning(f"⚠️ Model '{candidate}' failed ({cooldown}s cooldown): {err_msg[:180]}")
+            errors.append(f"{candidate}: {err_msg[:100]}")
 
-    if not OPENROUTER_API_KEY:
-        if GEMINI_API_KEY:
-            fallback_gemini = next(iter(GEMINI_MODELS.keys()))
-            return await call_gemini_api(prompt, fallback_gemini, **kwargs)
-        return "OpenRouter API key not configured. Please select a Gemini model or set OPENROUTER_API_KEY."
+    summary = "; ".join(errors[:3])
+    return (f"All free models are temporarily busy or rate-limited. Please retry in a moment. ({summary})", VIRTUAL_MODEL_ID)
 
-    try:
-        client = OpenAI(
-            api_key=OPENROUTER_API_KEY,
-            base_url="https://openrouter.ai/api/v1"
-        )
 
-        model_config = available_models.get(model, {"max_tokens": 32768})
-        max_out = kwargs.get("max_tokens", min(4000, max(1024, model_config["max_tokens"] // 2)))
-
-        response = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": prompt}],
-            max_tokens=min(max_out, 4096),
-            temperature=kwargs.get("temperature", 0.7)
-        )
-
-        return response.choices[0].message.content
-
-    except Exception as e:
-        logger.error(f"AI API error for model '{model}': {str(e)}")
-        return f"AI service error ({model}): {str(e)}. Please try another model or retry."
+async def get_ai_response(prompt: str, model: str = None, **kwargs) -> str:
+    """Backwards-compatible helper returning only the response text."""
+    text_out, _ = await get_ai_response_with_meta(prompt, model or VIRTUAL_MODEL_ID, **kwargs)
+    return text_out
 
 # Database initialization on startup
 @app.on_event("startup")
@@ -528,22 +597,18 @@ async def health_check():
 
 @app.get("/api/models")
 async def get_free_models():
-    """Get live list of available free models from OpenRouter"""
+    """Return the single virtual 'auto' model plus live pool info."""
     available_models = await get_available_free_models()
     return {
         "models": [
             {
-                "id": model_id,
-                "name": model_info.get("name") or model_id.split('/')[-1].replace(':free', '').replace('-', ' ').title(),
-                "type": model_info["type"],
-                "max_tokens": model_info["max_tokens"],
-                "description": model_info["description"],
-                "free": True,
-                "code_analysis": model_info["code_analysis"]
+                **VIRTUAL_MODEL_INFO,
+                "pool_size": len(available_models),
             }
-            for model_id, model_info in available_models.items()
         ],
+        "pool": list(available_models.keys()),
         "total": len(available_models),
+        "routing": "round-robin-with-failover",
         "timestamp": datetime.utcnow().isoformat()
     }
 
@@ -618,22 +683,17 @@ async def enhanced_chat(request: EnhancedChatRequest, db: Session = Depends(get_
             except Exception:
                 pass
 
-        # Validate model against live OpenRouter :free catalog
+        # Route through virtual "auto" round-robin pool with automatic failover
+        requested_model = request.model or VIRTUAL_MODEL_ID
         available_models = await get_available_free_models()
-        model_to_use = (
-            request.model
-            if request.model and request.model in available_models
-            else next(iter(available_models.keys()), DEFAULT_MODEL)
-        )
-        model_info = available_models.get(model_to_use, {"description": model_to_use, "max_tokens": 131072})
+        model_info = VIRTUAL_MODEL_INFO if requested_model == VIRTUAL_MODEL_ID else available_models.get(requested_model, VIRTUAL_MODEL_INFO)
 
         # Build context
         context_parts = []
         
         # System context
-        system_context = f"""
+        system_context = """
 You are an expert AI coding assistant.
-Model: {model_to_use} ({model_info['description']})
 Your capabilities:
 - Code generation and debugging
 - Multi-language support
@@ -666,13 +726,14 @@ Your capabilities:
         if len(full_context) > max_context:
             full_context = full_context[:max_context]
 
-        # Get AI response
-        ai_response = await get_ai_response(
-            full_context, 
-            model_to_use, 
+        # Get AI response via round-robin router with automatic failover
+        ai_response, routed_to = await get_ai_response_with_meta(
+            full_context,
+            requested_model,
             temperature=request.temperature,
             max_tokens=request.max_tokens
         )
+        model_to_use = routed_to
 
         # Save to database only if DB was reachable (best-effort)
         if db_available:
@@ -681,7 +742,7 @@ Your capabilities:
                     session_id=session_uuid,
                     role="user",
                     content=request.message,
-                    model_used=model_to_use
+                    model_used=routed_to
                 )
                 db.add(user_message)
                 
@@ -689,7 +750,7 @@ Your capabilities:
                     session_id=session_uuid,
                     role="assistant", 
                     content=ai_response,
-                    model_used=model_to_use
+                    model_used=routed_to
                 )
                 db.add(assistant_message)
                 
@@ -697,7 +758,7 @@ Your capabilities:
                     session_id=session_uuid,
                     endpoint="/api/chat",
                     method="POST",
-                    model_used=model_to_use,
+                    model_used=routed_to,
                     status_code=200
                 )
                 db.add(api_usage)
@@ -712,7 +773,8 @@ Your capabilities:
 
         return {
             "response": ai_response,
-            "model_used": model_to_use,
+            "model_used": VIRTUAL_MODEL_ID,
+            "routed_to": routed_to,
             "session_id": str(session_uuid),
             "context_included": bool(request.context),
             "persisted": db_available,
