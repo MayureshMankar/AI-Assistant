@@ -4,7 +4,8 @@ import {
   Upload, Download, Save, FolderOpen, RefreshCw, AlertCircle, CheckCircle, 
   Copy, Trash2, Plus, Monitor, Search, MessageSquare, Edit3, Wand2, 
   FileText, ArrowRight, X, ChevronDown, ChevronUp, Maximize2, Minimize2,
-  Sidebar, Menu, Activity, GitBranch, Package, Database, Globe
+  Sidebar, Menu, Activity, GitBranch, Package, Database, Globe, Users,
+  Star, Sparkles, Zap as Lightning, Bot, User, Clock, Code2
 } from 'lucide-react';
 import axios from 'axios';
 
@@ -14,106 +15,124 @@ const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 const FREE_MODELS = [
   {
     id: 'google/gemini-2.0-flash-exp:free',
-    name: 'Gemini 2.0 Flash Experimental',
+    name: 'Gemini 2.0 Flash',
     type: 'multimodal',
-    context: '1,048,576',
-    description: 'Google: Gemini 2.0 Flash Experimental (free)'
+    context: '1M tokens',
+    description: 'Google\'s latest multimodal AI',
+    badge: 'Recommended'
   },
   {
     id: 'qwen/qwen3-coder:free',
     name: 'Qwen3 Coder',
     type: 'programming',
-    context: '262,144',
-    description: 'Qwen: Qwen3 Coder (free)'
+    context: '262K tokens',
+    description: 'Specialized coding assistant',
+    badge: 'Coding Expert'
+  },
+  {
+    id: 'deepseek/deepseek-r1:free',
+    name: 'DeepSeek R1',
+    type: 'reasoning',
+    context: '163K tokens',
+    description: 'Advanced reasoning capabilities',
+    badge: 'Reasoning'
+  },
+  {
+    id: 'deepseek/deepseek-chat-v3-0324:free',
+    name: 'DeepSeek Chat V3',
+    type: 'general',
+    context: '64K tokens',
+    description: 'General purpose conversational AI',
+    badge: 'Fast'
   },
   {
     id: 'tngtech/deepseek-r1t2-chimera:free',
     name: 'DeepSeek R1T2 Chimera',
     type: 'reasoning',
     context: '163,840',
-    description: 'TNG: DeepSeek R1T2 Chimera (free)'
+    description: 'TNG: DeepSeek R1T2 Chimera (free)',
+    badge: 'Fast'
   },
   {
     id: 'deepseek/deepseek-r1-0528:free',
     name: 'DeepSeek R1 0528',
     type: 'reasoning',
     context: '163,840',
-    description: 'DeepSeek: R1 0528 (free)'
+    description: 'DeepSeek: R1 0528 (free)',
+    badge: 'Fast'
   },
   {
     id: 'tngtech/deepseek-r1t-chimera:free',
     name: 'DeepSeek R1T Chimera',
     type: 'reasoning',
     context: '163,840',
-    description: 'TNG: DeepSeek R1T Chimera (free)'
+    description: 'TNG: DeepSeek R1T Chimera (free)',
+    badge: 'Fast'
   },
   {
     id: 'microsoft/mai-ds-r1:free',
     name: 'MAI DS R1',
     type: 'reasoning',
     context: '163,840',
-    description: 'Microsoft: MAI DS R1 (free)'
+    description: 'Microsoft: MAI DS R1 (free)',
+    badge: 'Fast'
   },
   {
     id: 'deepseek/deepseek-r1:free',
     name: 'DeepSeek R1',
     type: 'reasoning',
     context: '163,840',
-    description: 'DeepSeek: R1 (free)'
+    description: 'DeepSeek: R1 (free)',
+    badge: 'Fast'
   },
   {
     id: 'z-ai/glm-4.5-air:free',
     name: 'GLM 4.5 Air',
     type: 'reasoning',
     context: '131,072',
-    description: 'Z.AI: GLM 4.5 Air (free)'
+    description: 'Z.AI: GLM 4.5 Air (free)',
+    badge: 'Fast'
   },
   {
     id: 'moonshotai/kimi-dev-72b:free',
     name: 'Kimi Dev 72b',
     type: 'reasoning',
     context: '131,072',
-    description: 'Kimi Dev 72b (free)'
+    description: 'Kimi Dev 72b (free)',
+    badge: 'Fast'
   },
   {
     id: 'deepseek/deepseek-r1-0528-qwen3-8b:free',
     name: 'Deepseek R1 0528 Qwen3 8B',
     type: 'reasoning',
     context: '131,072',
-    description: 'Deepseek R1 0528 Qwen3 8B (free)'
+    description: 'Deepseek R1 0528 Qwen3 8B (free)',
+    badge: 'Fast'
   },
   {
     id: 'qwen/qwen3-235b-a22b:free',
     name: 'Qwen3 235B A22B',
     type: 'reasoning',
     context: '131,072',
-    description: 'Qwen: Qwen3 235B A22B (free)'
+    description: 'Qwen: Qwen3 235B A22B (free)',
+    badge: 'Fast'
   },
   {
     id: 'moonshotai/kimi-vl-a3b-thinking:free',
     name: 'Kimi VL A3B Thinking',
     type: 'reasoning',
     context: '131,072',
-    description: 'Moonshot AI: Kimi VL A3B Thinking (free)'
+    description: 'Moonshot AI: Kimi VL A3B Thinking (free)',
+    badge: 'Fast'
   },
   {
     id: 'nvidia/llama-3.1-nemotron-ultra-253b-v1:free',
     name: 'Llama 3.1 Nemotron Ultra 253B v1',
     type: 'reasoning',
     context: '131,072',
-    description: 'NVIDIA: Llama 3.1 Nemotron Ultra 253B v1 (free)'
+    description: 'NVIDIA: Llama 3.1 Nemotron Ultra 253B v1 (free)',
+    badge: 'Fast'
   }
-];
-
-// VS Code-like activity bar items
-const ACTIVITY_BAR_ITEMS = [
-  { id: 'explorer', icon: FolderOpen, label: 'Explorer', shortcut: 'Ctrl+Shift+E' },
-  { id: 'search', icon: Search, label: 'Search', shortcut: 'Ctrl+Shift+F' },
-  { id: 'git', icon: GitBranch, label: 'Source Control', shortcut: 'Ctrl+Shift+G' },
-  { id: 'debug', icon: Bug, label: 'Run and Debug', shortcut: 'Ctrl+Shift+D' },
-  { id: 'extensions', icon: Package, label: 'Extensions', shortcut: 'Ctrl+Shift+X' },
-  { id: 'ai-chat', icon: Brain, label: 'AI Assistant', shortcut: 'Ctrl+Shift+A' },
-  { id: 'terminal', icon: Terminal, label: 'Terminal', shortcut: 'Ctrl+`' }
 ];
 
 // Language detection patterns
@@ -141,7 +160,7 @@ const LANGUAGE_PATTERNS = {
 const detectLanguage = (code) => {
   if (!code || code.trim().length < 10) return 'text';
   
-  const lines = code.split('\n').slice(0, 10); // Check first 10 lines
+  const lines = code.split('\n').slice(0, 10);
   const scores = {};
   
   for (const [lang, patterns] of Object.entries(LANGUAGE_PATTERNS)) {
@@ -161,62 +180,11 @@ const detectLanguage = (code) => {
   return maxScore > 0 ? detectedLang : 'text';
 };
 
-// Enhanced code editor component
-const CodeEditor = ({ value, onChange, className = "", readOnly = false, placeholder }) => {
-  const textareaRef = useRef(null);
-  const [detectedLanguage, setDetectedLanguage] = useState('text');
-
-  useEffect(() => {
-    if (value) {
-      const lang = detectLanguage(value);
-      setDetectedLanguage(lang);
-    }
-  }, [value]);
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const start = e.target.selectionStart;
-      const end = e.target.selectionEnd;
-      const newValue = value.substring(0, start) + '  ' + value.substring(end);
-      onChange(newValue);
-      
-      setTimeout(() => {
-        e.target.selectionStart = e.target.selectionEnd = start + 2;
-      }, 0);
-    }
-  };
-
-  return (
-    <div className="relative h-full font-mono">
-      <textarea
-        ref={textareaRef}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={handleKeyDown}
-        placeholder={placeholder}
-        readOnly={readOnly}
-        className={`w-full h-full resize-none outline-none bg-gray-900 text-gray-100 p-4 leading-6 ${className}`}
-        style={{ 
-          tabSize: 2,
-          fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
-          fontSize: '14px'
-        }}
-      />
-      {detectedLanguage !== 'text' && (
-        <div className="absolute top-2 right-2 bg-blue-600 text-white text-xs px-2 py-1 rounded">
-          {detectedLanguage}
-        </div>
-      )}
-    </div>
-  );
-};
-
-// Message component with better rendering
-const Message = ({ message, onCopy, onApplyCode, onRegenerate }) => {
+// Enhanced Message Component
+const ChatMessage = ({ message, onCopy, onApplyCode, onRegenerate }) => {
   const isUser = message.type === 'user';
   const isSystem = message.type === 'system';
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isCodeExpanded, setIsCodeExpanded] = useState(true);
 
   const extractCodeBlocks = (content) => {
     const codeBlockRegex = /```(\w+)?\n([\s\S]*?)\n```/g;
@@ -238,7 +206,7 @@ const Message = ({ message, onCopy, onApplyCode, onRegenerate }) => {
     
     if (codeBlocks.length === 0) {
       return (
-        <div className="prose prose-gray prose-sm max-w-none text-gray-300 whitespace-pre-wrap">
+        <div className="text-gray-100 whitespace-pre-wrap leading-relaxed text-[15px]">
           {message.content}
         </div>
       );
@@ -256,7 +224,7 @@ const Message = ({ message, onCopy, onApplyCode, onRegenerate }) => {
         const textContent = message.content.substring(lastIndex, blockStart).trim();
         if (textContent) {
           parts.push(
-            <div key={`text-${index}`} className="prose prose-gray prose-sm max-w-none text-gray-300 whitespace-pre-wrap mb-4">
+            <div key={`text-${index}`} className="text-gray-100 whitespace-pre-wrap leading-relaxed text-[15px] mb-6">
               {textContent}
             </div>
           );
@@ -265,31 +233,38 @@ const Message = ({ message, onCopy, onApplyCode, onRegenerate }) => {
       
       // Add code block
       parts.push(
-        <div key={`code-${index}`} className="mb-4">
-          <div className="flex items-center justify-between bg-gray-800 text-gray-300 px-4 py-2 text-sm border-b border-gray-700">
-            <span className="flex items-center">
-              <Code className="w-4 h-4 mr-2" />
-              {block.language}
-            </span>
-            <div className="flex space-x-2">
+        <div key={`code-${index}`} className="mb-6 border border-gray-600 rounded-lg overflow-hidden">
+          <div className="flex items-center justify-between bg-gray-700 px-4 py-3">
+            <div className="flex items-center space-x-3">
+              <Code2 className="w-4 h-4 text-blue-400" />
+              <span className="text-sm font-medium text-gray-200 capitalize">
+                {block.language}
+              </span>
+              <span className="text-xs bg-blue-500/20 text-blue-300 px-2 py-1 rounded">
+                {block.code.split('\n').length} lines
+              </span>
+            </div>
+            <div className="flex items-center space-x-2">
               <button
                 onClick={() => onCopy(block.code)}
-                className="p-1 hover:bg-gray-700 rounded transition-colors"
+                className="flex items-center space-x-1 px-3 py-1.5 text-xs bg-gray-600 hover:bg-gray-500 text-white rounded transition-colors"
                 title="Copy code"
               >
-                <Copy className="w-4 h-4" />
+                <Copy className="w-3 h-3" />
+                <span>Copy</span>
               </button>
               <button
                 onClick={() => onApplyCode(block.code, block.language)}
-                className="p-1 hover:bg-gray-700 rounded transition-colors"
+                className="flex items-center space-x-1 px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-500 text-white rounded transition-colors"
                 title="Apply to editor"
               >
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-3 h-3" />
+                <span>Apply</span>
               </button>
             </div>
           </div>
           <div className="bg-gray-900 p-4 overflow-x-auto">
-            <pre className="text-sm text-gray-100 leading-6">{block.code}</pre>
+            <pre className="text-sm text-gray-100 leading-6 font-mono">{block.code}</pre>
           </div>
         </div>
       );
@@ -302,7 +277,7 @@ const Message = ({ message, onCopy, onApplyCode, onRegenerate }) => {
       const remainingText = message.content.substring(lastIndex).trim();
       if (remainingText) {
         parts.push(
-          <div key="text-final" className="prose prose-gray prose-sm max-w-none text-gray-300 whitespace-pre-wrap">
+          <div key="text-final" className="text-gray-100 whitespace-pre-wrap leading-relaxed text-[15px]">
             {remainingText}
           </div>
         );
@@ -313,125 +288,146 @@ const Message = ({ message, onCopy, onApplyCode, onRegenerate }) => {
   };
 
   return (
-    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-6`}>
+    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-8 animate-fadeIn`}>
       <div className={`max-w-4xl w-full ${
-        isUser ? 'bg-blue-600 text-white' : 
-        isSystem ? 'bg-gray-700 text-gray-300' :
-        'bg-gray-800 text-gray-100 border border-gray-700'
-      } rounded-lg`}>
-        <div className="p-4">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center space-x-2">
-              {!isUser && !isSystem && (
-                <div className="w-6 h-6 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
-                  <Brain className="w-3 h-3 text-white" />
-                </div>
-              )}
-              <span className="text-sm font-medium">
-                {isUser ? 'You' : isSystem ? 'System' : 'AI Assistant'}
-              </span>
-              <span className="text-xs opacity-70">{message.timestamp}</span>
-              {message.model && (
-                <span className="text-xs bg-gray-600 px-2 py-1 rounded">
-                  {FREE_MODELS.find(m => m.id === message.model)?.name || message.model}
-                </span>
+        isUser ? 'bg-gradient-to-r from-blue-600 to-blue-700' : 
+        isSystem ? 'bg-gray-700/50 border border-gray-600' :
+        'bg-gray-800/80 border border-gray-600 backdrop-blur-sm'
+      } rounded-xl shadow-xl`}>
+        
+        {/* Message Header */}
+        <div className="flex items-center justify-between p-5 border-b border-gray-600/50">
+          <div className="flex items-center space-x-3">
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+              isUser ? 'bg-white/20' :
+              isSystem ? 'bg-gray-600' :
+              'bg-gradient-to-r from-purple-500 to-blue-500'
+            }`}>
+              {isUser ? (
+                <User className="w-4 h-4 text-white" />
+              ) : isSystem ? (
+                <Settings className="w-4 h-4 text-gray-300" />
+              ) : (
+                <Bot className="w-4 h-4 text-white" />
               )}
             </div>
             
-            <div className="flex items-center space-x-2">
-              {!isUser && !isSystem && (
-                <button
-                  onClick={() => onRegenerate(message)}
-                  className="p-1 hover:bg-gray-600 rounded transition-colors"
-                  title="Regenerate response"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                </button>
-              )}
-              <button
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="p-1 hover:bg-gray-600 rounded transition-colors"
-              >
-                {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </button>
+            <div>
+              <div className="flex items-center space-x-2">
+                <span className="font-semibold text-white">
+                  {isUser ? 'You' : isSystem ? 'System' : 'AI Assistant'}
+                </span>
+                {message.model && (
+                  <span className="text-xs bg-purple-500/30 text-purple-200 px-2 py-1 rounded-full">
+                    {FREE_MODELS.find(m => m.id === message.model)?.name || 'AI'}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center space-x-2 text-xs text-gray-400 mt-1">
+                <Clock className="w-3 h-3" />
+                <span>{message.timestamp}</span>
+              </div>
             </div>
           </div>
           
-          {isExpanded && renderContent()}
+          {!isUser && !isSystem && (
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => onRegenerate(message)}
+                className="p-2 hover:bg-gray-600/50 rounded-lg transition-colors group"
+                title="Regenerate response"
+              >
+                <RefreshCw className="w-4 h-4 text-gray-400 group-hover:text-white" />
+              </button>
+            </div>
+          )}
+        </div>
+        
+        {/* Message Content */}
+        <div className="p-5">
+          {renderContent()}
         </div>
       </div>
     </div>
   );
 };
 
-// File explorer component
-const FileExplorer = ({ files, onFileSelect, onFileUpload }) => {
-  const fileInputRef = useRef(null);
+// Model Selector Component
+const ModelSelector = ({ selectedModel, onModelChange }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const currentModel = FREE_MODELS.find(m => m.id === selectedModel);
 
   return (
-    <div className="h-full bg-gray-800 text-gray-300">
-      <div className="p-3 border-b border-gray-700">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium">EXPLORER</span>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="p-1 hover:bg-gray-700 rounded"
-            title="Upload file"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
+    <div className="relative">
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className="flex items-center space-x-3 w-full p-3 bg-gray-700/50 hover:bg-gray-700 rounded-lg transition-colors border border-gray-600"
+      >
+        <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-blue-500 rounded-lg flex items-center justify-center">
+          <Brain className="w-4 h-4 text-white" />
         </div>
-      </div>
-      
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={onFileUpload}
-        className="hidden"
-        multiple
-        accept=".txt,.js,.py,.java,.cpp,.c,.go,.rs,.php,.rb,.sh,.ts,.jsx,.tsx,.html,.css,.sql,.json,.yaml,.yml,.xml,.md"
-      />
-      
-      <div className="p-2">
-        {files.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            <FolderOpen className="w-8 h-8 mx-auto mb-2 opacity-50" />
-            <p className="text-sm">No files opened</p>
-            <p className="text-xs mt-1">Upload files to get started</p>
-          </div>
-        ) : (
-          files.map((file, index) => (
-            <div
-              key={index}
-              onClick={() => onFileSelect(file)}
-              className="flex items-center space-x-2 p-2 hover:bg-gray-700 rounded cursor-pointer"
+        <div className="flex-1 text-left">
+          <div className="text-sm font-medium text-white">{currentModel?.name}</div>
+          <div className="text-xs text-gray-400">{currentModel?.description}</div>
+        </div>
+        <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+
+      {isOpen && (
+        <div className="absolute top-full left-0 right-0 mt-2 bg-gray-800 border border-gray-600 rounded-lg shadow-2xl z-50 max-h-80 overflow-y-auto">
+          {FREE_MODELS.map(model => (
+            <button
+              key={model.id}
+              onClick={() => {
+                onModelChange(model.id);
+                setIsOpen(false);
+              }}
+              className={`w-full p-4 text-left hover:bg-gray-700 transition-colors border-b border-gray-700 last:border-b-0 ${
+                selectedModel === model.id ? 'bg-gray-700' : ''
+              }`}
             >
-              <FileText className="w-4 h-4" />
-              <span className="text-sm truncate">{file.name}</span>
-            </div>
-          ))
-        )}
-      </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-medium text-white flex items-center space-x-2">
+                    <span>{model.name}</span>
+                    {model.badge && (
+                      <span className={`text-xs px-2 py-1 rounded-full ${
+                        model.badge === 'Recommended' ? 'bg-green-500/20 text-green-300' :
+                        model.badge === 'Coding Expert' ? 'bg-blue-500/20 text-blue-300' :
+                        model.badge === 'Reasoning' ? 'bg-purple-500/20 text-purple-300' :
+                        'bg-gray-500/20 text-gray-300'
+                      }`}>
+                        {model.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-gray-400 mt-1">{model.description}</div>
+                  <div className="text-xs text-gray-500 mt-1">
+                    {model.context} • {model.type}
+                  </div>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
 
-// Main VS Code-like IDE component
-const VSCodeIDE = () => {
+// Main Professional Chat Interface
+const ProfessionalChatInterface = () => {
   // Core state
-  const [activeActivity, setActiveActivity] = useState('ai-chat');
-  const [selectedModel, setSelectedModel] = useState('deepseek/deepseek-chat-v3-0324:free');
+  const [selectedModel, setSelectedModel] = useState('google/gemini-2.0-flash-exp:free');
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [files, setFiles] = useState([]);
-  const [activeFile, setActiveFile] = useState(null);
-  const [editorContent, setEditorContent] = useState('');
   const [conversationContext, setConversationContext] = useState([]);
-  // Session ID state, always a valid UUID
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // Session ID state
   const [sessionId, setSessionId] = useState(() => {
     let id = localStorage.getItem('sessionId');
-    // Validate UUID format
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     if (!id || !uuidRegex.test(id)) {
       id = generateUUID();
@@ -442,7 +438,19 @@ const VSCodeIDE = () => {
 
   // Refs
   const messagesEndRef = useRef(null);
-  const fileInputRef = useRef(null);
+  const textareaRef = useRef(null);
+
+  // Auto-resize textarea
+  const adjustTextareaHeight = () => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 200) + 'px';
+    }
+  };
+
+  useEffect(() => {
+    adjustTextareaHeight();
+  }, [input]);
 
   // Scroll to bottom of messages
   useEffect(() => {
@@ -452,23 +460,33 @@ const VSCodeIDE = () => {
   // Initialize with welcome message
   useEffect(() => {
     addMessage(
-      `🚀 **AI Coding Assistant - VS Code Edition**
+      `# 🚀 Welcome to Professional AI Coding Assistant
 
-Welcome to your AI-powered coding environment! I'm here to help you with:
+I'm your advanced AI coding companion, ready to help you with:
 
-• **Code Analysis & Debugging** - Paste your code and I'll help fix issues
-• **Code Generation** - Describe what you need and I'll write it
-• **Code Explanation** - I'll explain complex code in simple terms
-• **Best Practices** - Get suggestions for improving your code
-• **Multi-language Support** - I auto-detect programming languages
+## 🎯 **Core Capabilities**
+• **Advanced Code Analysis** - Deep code review and optimization
+• **Multi-Language Programming** - Support for 20+ programming languages
+• **Architecture Design** - System design and best practices
+• **Debugging & Troubleshooting** - Find and fix issues quickly
+• **Code Generation** - Write clean, efficient code from descriptions
+• **Technical Documentation** - Generate comprehensive docs
 
-**Quick Tips:**
-- Upload files using the Explorer panel
-- I maintain conversation context for better assistance
-- Code blocks are automatically highlighted and can be copied
-- Use natural language to describe what you need
+## ⚡ **Features**
+• **Context-Aware** - I remember our conversation for better assistance
+• **Real-time Language Detection** - Automatic syntax highlighting
+• **Code Execution Guidance** - Step-by-step implementation help
+• **Performance Optimization** - Speed and efficiency improvements
 
-What can I help you build today?`,
+## 🔧 **Quick Commands**
+\`\`\`
+/review [code]    - Comprehensive code review
+/optimize [code]  - Performance optimization
+/explain [code]   - Detailed code explanation
+/debug [error]    - Debugging assistance
+\`\`\`
+
+**Ready to build something amazing?** Share your code, describe your project, or ask any programming question!`,
       'assistant',
       { model: selectedModel }
     );
@@ -486,7 +504,6 @@ What can I help you build today?`,
     
     setMessages(prev => [...prev, message]);
     
-    // Update conversation context for AI
     if (type === 'user' || type === 'assistant') {
       setConversationContext(prev => [
         ...prev,
@@ -494,13 +511,13 @@ What can I help you build today?`,
           role: type === 'user' ? 'user' : 'assistant',
           content: content
         }
-      ].slice(-20)); // Keep last 20 messages for context
+      ].slice(-20));
     }
     
     return message;
   }, []);
 
-  // Enhanced message sending with context
+  // Enhanced message sending
   const handleSendMessage = async () => {
     if (!input.trim() || isLoading) return;
 
@@ -509,53 +526,46 @@ What can I help you build today?`,
     setIsLoading(true);
 
     try {
-      // Add user message
       addMessage(userMessage, 'user');
 
-      // Prepare context for AI
       const contextMessages = [
         {
           role: "system",
-          content: `You are an expert AI coding assistant integrated into a VS Code-like IDE. You help with coding, debugging, code analysis, and programming questions across all languages.
+          content: `You are a professional AI coding assistant with expertise in software development, architecture, and best practices. You provide detailed, accurate, and actionable coding assistance.
 
-Current context:
-- Session ID: ${sessionId}
-- Active files: ${files.map(f => f.name).join(', ') || 'None'}
-- Auto-detected language capabilities enabled
-- Free model: ${FREE_MODELS.find(m => m.id === selectedModel)?.name}
+Current session context:
+- Model: ${FREE_MODELS.find(m => m.id === selectedModel)?.name}
+- Session: ${sessionId}
+- Conversation length: ${conversationContext.length} messages
 
 Guidelines:
-- Provide detailed, practical coding help
-- Use markdown code blocks with language specification
+- Provide comprehensive, professional responses
+- Use markdown formatting for better readability
+- Include code examples with proper syntax highlighting
 - Explain your reasoning and approach
-- Suggest best practices and improvements
-- Be concise but thorough
-- Auto-detect programming languages from code snippets
+- Suggest best practices and optimizations
+- Be thorough but concise
 - Maintain conversation context for follow-up questions`
         },
-        ...conversationContext.slice(-10), // Last 10 messages for context
+        ...conversationContext.slice(-10),
         {
           role: "user",
           content: userMessage
         }
       ];
 
-      // Call AI API with enhanced context
       const response = await axios.post(`${API_BASE_URL}/api/chat`, {
         message: userMessage,
         model: selectedModel,
         session_id: sessionId,
         context: {
           conversation_history: contextMessages,
-          files: files.map(f => ({ name: f.name, language: detectLanguage(f.content) })),
-          active_file: activeFile?.name || null,
-          editor_content: editorContent ? editorContent.substring(0, 1000) : null // Limit context size
+          mode: 'professional'
         },
         temperature: 0.7,
         max_tokens: 4000
       });
 
-      // Add AI response
       addMessage(response.data.response, 'assistant', {
         model: selectedModel,
         session_id: sessionId
@@ -563,62 +573,30 @@ Guidelines:
 
     } catch (error) {
       console.error('Error:', error);
-      const errorMessage = error.response?.data?.detail || error.message || 'Something went wrong';
-      addMessage(`❌ Error: ${errorMessage}`, 'system');
+      const errorMessage = error.response?.data?.detail || error.message || 'Connection error occurred';
+      addMessage(`🚨 **Error**: ${errorMessage}\n\nPlease try again or check your connection.`, 'system');
     } finally {
       setIsLoading(false);
     }
-  };
-
-  // File handling
-  const handleFileUpload = (event) => {
-    const uploadedFiles = Array.from(event.target.files);
-    
-    uploadedFiles.forEach(file => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const content = e.target.result;
-        const newFile = {
-          name: file.name,
-          content: content,
-          type: file.type,
-          size: file.size,
-          lastModified: file.lastModified,
-          language: detectLanguage(content)
-        };
-        
-        setFiles(prev => [...prev, newFile]);
-        addMessage(`📁 Uploaded file: ${file.name} (${newFile.language})`, 'system');
-      };
-      reader.readAsText(file);
-    });
-  };
-
-  const handleFileSelect = (file) => {
-    setActiveFile(file);
-    setEditorContent(file.content);
-    addMessage(`📂 Opened file: ${file.name}`, 'system');
   };
 
   // Utility functions
   const handleCopyCode = async (code) => {
     try {
       await navigator.clipboard.writeText(code);
-      addMessage('📋 Code copied to clipboard!', 'system');
+      addMessage('✅ **Code copied to clipboard!**', 'system');
     } catch (error) {
       console.error('Failed to copy:', error);
     }
   };
 
   const handleApplyCode = (code, language) => {
-    setEditorContent(code);
-    addMessage(`📝 Code applied to editor (${language})`, 'system');
+    addMessage(`✅ **Code applied** (${language})\n\`\`\`${language}\n${code.substring(0, 100)}...\n\`\`\``, 'system');
   };
 
   const handleRegenerate = async (message) => {
     if (isLoading) return;
     
-    // Find the user message before this assistant message
     const messageIndex = messages.findIndex(m => m.id === message.id);
     const userMessage = messages[messageIndex - 1];
     
@@ -633,11 +611,10 @@ Guidelines:
             conversation_history: conversationContext.slice(-10),
             regenerate: true
           },
-          temperature: 0.8, // Slightly higher for variety
+          temperature: 0.8,
           max_tokens: 4000
         });
 
-        // Replace the message
         setMessages(prev => prev.map(m => 
           m.id === message.id 
             ? { ...m, content: response.data.response, timestamp: new Date().toLocaleTimeString() }
@@ -652,219 +629,212 @@ Guidelines:
     }
   };
 
-  // Keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.ctrlKey || e.metaKey) {
-        switch (e.key) {
-          case 'Enter':
-            if (activeActivity === 'ai-chat') {
-              e.preventDefault();
-              handleSendMessage();
-            }
-            break;
-          case '`':
-            e.preventDefault();
-            setActiveActivity('terminal');
-            break;
-          default:
-            break;
-        }
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [activeActivity]);
-
-  // Render sidebar panel content
-  const renderSidebarContent = () => {
-    switch (activeActivity) {
-      case 'explorer':
-        return (
-          <FileExplorer
-            files={files}
-            onFileSelect={handleFileSelect}
-            onFileUpload={handleFileUpload}
-          />
-        );
-      
-      case 'ai-chat':
-        return (
-          <div className="h-full bg-gray-800 text-gray-300 flex flex-col">
-            <div className="p-3 border-b border-gray-700">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-sm font-medium">AI ASSISTANT</span>
-                <select
-                  value={selectedModel}
-                  onChange={(e) => setSelectedModel(e.target.value)}
-                  className="text-xs bg-gray-700 border border-gray-600 rounded px-2 py-1"
-                >
-                  {FREE_MODELS.map(model => (
-                    <option key={model.id} value={model.id}>
-                      {model.name} ({model.type})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              
-              <div className="text-xs text-gray-500">
-                Model: {FREE_MODELS.find(m => m.id === selectedModel)?.description}
-              </div>
-            </div>
-            
-            <div className="flex-1 overflow-y-auto p-3">
-              {messages.map(message => (
-                <Message 
-                  key={message.id}
-                  message={message}
-                  onCopy={handleCopyCode}
-                  onApplyCode={handleApplyCode}
-                  onRegenerate={handleRegenerate}
-                />
-              ))}
-              
-              {isLoading && (
-                <div className="flex justify-start mb-4">
-                  <div className="bg-gray-700 rounded-lg p-3">
-                    <div className="flex items-center space-x-2">
-                      <div className="flex space-x-1">
-                        <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce"></div>
-                        <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{animationDelay: '0.1s'}}></div>
-                        <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{animationDelay: '0.2s'}}></div>
-                      </div>
-                      <span className="text-sm">AI is thinking...</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
-            </div>
-            
-            <div className="p-3 border-t border-gray-700">
-              <div className="flex space-x-2">
-                <textarea
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                      e.preventDefault();
-                      handleSendMessage();
-                    }
-                  }}
-                  placeholder="Ask me anything about coding... (Ctrl+Enter to send)"
-                  className="flex-1 bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm resize-none"
-                  rows="3"
-                />
-                <button
-                  onClick={handleSendMessage}
-                  disabled={isLoading || !input.trim()}
-                  className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white p-2 rounded transition-colors"
-                >
-                  <Send className="w-4 h-4" />
-                </button>
-              </div>
-              
-              <div className="text-xs text-gray-500 mt-2">
-                Free model • Context maintained • Auto language detection
-              </div>
-            </div>
-          </div>
-        );
-      
-      default:
-        return (
-          <div className="h-full bg-gray-800 text-gray-300 flex items-center justify-center">
-            <div className="text-center">
-              <div className="text-gray-500 mb-2">
-                {ACTIVITY_BAR_ITEMS.find(item => item.id === activeActivity)?.icon && 
-                  React.createElement(ACTIVITY_BAR_ITEMS.find(item => item.id === activeActivity).icon, { className: "w-12 h-12 mx-auto mb-2" })
-                }
-              </div>
-              <p className="text-sm">
-                {ACTIVITY_BAR_ITEMS.find(item => item.id === activeActivity)?.label || 'Panel'}
-              </p>
-              <p className="text-xs text-gray-500 mt-1">Coming soon...</p>
-            </div>
-          </div>
-        );
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      handleSendMessage();
     }
   };
 
+  const clearChat = () => {
+    setMessages([]);
+    setConversationContext([]);
+    addMessage(
+      `🔄 **Chat Cleared**\n\nStarting fresh! What would you like to work on?`,
+      'system'
+    );
+  };
+
   return (
-    <div className="h-screen bg-gray-900 text-gray-100 flex">
-      {/* Activity Bar */}
-      <div className="w-12 bg-gray-800 border-r border-gray-700 flex flex-col">
-        {ACTIVITY_BAR_ITEMS.map(item => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              onClick={() => setActiveActivity(item.id)}
-              className={`w-12 h-12 flex items-center justify-center hover:bg-gray-700 transition-colors ${
-                activeActivity === item.id ? 'bg-gray-700 border-r-2 border-blue-500' : ''
-              }`}
-              title={`${item.label} (${item.shortcut})`}
-            >
-              <Icon className="w-5 h-5" />
-            </button>
-          );
-        })}
-      </div>
-
+    <div className="h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 text-white flex overflow-hidden">
+      
       {/* Sidebar */}
-      <div className="w-80 border-r border-gray-700">
-        {renderSidebarContent()}
+      <div className={`${sidebarCollapsed ? 'w-16' : 'w-80'} bg-gray-800/50 backdrop-blur-sm border-r border-gray-700 transition-all duration-300 flex flex-col`}>
+        
+        {/* Sidebar Header */}
+        <div className="p-4 border-b border-gray-700">
+          <div className="flex items-center justify-between">
+            {!sidebarCollapsed && (
+              <div>
+                <h1 className="text-lg font-bold bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">
+                  AI Assistant
+                </h1>
+                <p className="text-xs text-gray-400">Professional Coding Help</p>
+              </div>
+            )}
+            <button
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className="p-2 hover:bg-gray-700 rounded-lg transition-colors"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {!sidebarCollapsed && (
+          <>
+            {/* Model Selector */}
+            <div className="p-4">
+              <div className="text-xs text-gray-400 mb-3 font-medium">AI MODEL</div>
+              <ModelSelector
+                selectedModel={selectedModel}
+                onModelChange={setSelectedModel}
+              />
+            </div>
+
+            {/* Stats */}
+            <div className="p-4 border-t border-gray-700">
+              <div className="text-xs text-gray-400 mb-3 font-medium">SESSION INFO</div>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-300">Messages</span>
+                  <span className="text-blue-400 font-medium">{messages.length}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-300">Context</span>
+                  <span className="text-purple-400 font-medium">{conversationContext.length}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-gray-300">Session</span>
+                  <span className="text-green-400 font-medium text-xs font-mono">{sessionId.slice(-8)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="p-4 border-t border-gray-700 mt-auto">
+              <button
+                onClick={clearChat}
+                className="w-full flex items-center justify-center space-x-2 p-3 bg-red-600/20 hover:bg-red-600/30 text-red-300 rounded-lg transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Clear Chat</span>
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Main Editor Area */}
+      {/* Main Chat Area */}
       <div className="flex-1 flex flex-col">
-        {/* Tab Bar */}
-        {activeFile && (
-          <div className="bg-gray-800 border-b border-gray-700 px-4 py-2">
+        
+        {/* Chat Header */}
+        <div className="bg-gray-800/50 backdrop-blur-sm border-b border-gray-700 p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-4">
+              <div className="flex items-center space-x-3">
+                <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-500 rounded-xl flex items-center justify-center">
+                  <Sparkles className="w-5 h-5 text-white" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold">Professional AI Assistant</h2>
+                  <div className="flex items-center space-x-2 text-sm text-gray-400">
+                    <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                    <span>Online • {FREE_MODELS.find(m => m.id === selectedModel)?.name}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
             <div className="flex items-center space-x-2">
-              <FileText className="w-4 h-4" />
-              <span className="text-sm">{activeFile.name}</span>
-              <span className="text-xs text-gray-500">({activeFile.language})</span>
+              <div className="text-xs bg-green-500/20 text-green-300 px-3 py-1.5 rounded-full">
+                Free Tier
+              </div>
             </div>
           </div>
-        )}
+        </div>
 
-        {/* Editor */}
-        <div className="flex-1">
-          {activeFile ? (
-            <CodeEditor
-              value={editorContent}
-              onChange={setEditorContent}
-              className="h-full"
+        {/* Messages Area */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {messages.map(message => (
+            <ChatMessage
+              key={message.id}
+              message={message}
+              onCopy={handleCopyCode}
+              onApplyCode={handleApplyCode}
+              onRegenerate={handleRegenerate}
             />
-          ) : (
-            <div className="h-full flex items-center justify-center bg-gray-900">
-              <div className="text-center">
-                <Brain className="w-16 h-16 mx-auto mb-4 text-gray-600" />
-                <h2 className="text-xl font-semibold mb-2">AI Coding Assistant</h2>
-                <p className="text-gray-400 mb-4">VS Code-like IDE with AI integration</p>
-                <div className="space-y-2 text-sm text-gray-500">
-                  <p>• Upload files using the Explorer panel</p>
-                  <p>• Chat with AI using the Assistant panel</p>
-                  <p>• Auto language detection enabled</p>
-                  <p>• Free models with conversation context</p>
+          ))}
+          
+          {isLoading && (
+            <div className="flex justify-start">
+              <div className="bg-gray-800/80 border border-gray-600 rounded-xl p-6 backdrop-blur-sm">
+                <div className="flex items-center space-x-4">
+                  <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-blue-500 rounded-lg flex items-center justify-center">
+                    <Bot className="w-4 h-4 text-white" />
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    <div className="flex space-x-1">
+                      <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce"></div>
+                      <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{animationDelay: '0.1s'}}></div>
+                      <div className="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style={{animationDelay: '0.2s'}}></div>
+                    </div>
+                    <span className="text-gray-300">AI is analyzing and generating response...</span>
+                  </div>
                 </div>
               </div>
             </div>
           )}
+          
+          <div ref={messagesEndRef} />
         </div>
 
-        {/* Status Bar */}
-        <div className="bg-blue-600 text-white px-4 py-1 text-xs flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <span>AI Assistant Ready</span>
-            <span>Model: {FREE_MODELS.find(m => m.id === selectedModel)?.name}</span>
-            {activeFile && <span>Language: {activeFile.language}</span>}
-          </div>
-          <div className="flex items-center space-x-4">
-            <span>Session: {sessionId.slice(-8)}</span>
-            <span>Context: {conversationContext.length} messages</span>
+        {/* Input Area */}
+        <div className="bg-gray-800/50 backdrop-blur-sm border-t border-gray-700 p-6">
+          <div className="max-w-4xl mx-auto">
+            <div className="relative">
+              <textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Ask me anything about coding, architecture, debugging, or any programming question..."
+                className="w-full bg-gray-700/50 border border-gray-600 rounded-xl px-6 py-4 pr-16 text-white placeholder-gray-400 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all"
+                rows="1"
+                style={{ minHeight: '60px', maxHeight: '200px' }}
+              />
+              
+              <div className="absolute right-3 bottom-3 flex items-center space-x-2">
+                <div className="text-xs text-gray-500">
+                  Ctrl+Enter to send
+                </div>
+                <button
+                  onClick={handleSendMessage}
+                  disabled={isLoading || !input.trim()}
+                  className={`p-3 rounded-lg transition-all ${
+                    isLoading || !input.trim()
+                      ? 'bg-gray-600 cursor-not-allowed opacity-50'
+                      : 'bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 shadow-lg hover:shadow-xl transform hover:scale-105'
+                  }`}
+                >
+                  {isLoading ? (
+                    <RefreshCw className="w-5 h-5 text-white animate-spin" />
+                  ) : (
+                    <Send className="w-5 h-5 text-white" />
+                  )}
+                </button>
+              </div>
+            </div>
+            
+            {/* Input Footer */}
+            <div className="flex items-center justify-between mt-3 text-xs text-gray-500">
+              <div className="flex items-center space-x-4">
+                <span>✨ Context-aware responses</span>
+                <span>🔒 Secure & private</span>
+                <span>⚡ Real-time processing</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <span>{input.length} characters</span>
+                {input.length > 0 && (
+                  <>
+                    <span>•</span>
+                    <span className={input.length > 4000 ? 'text-red-400' : 'text-green-400'}>
+                      {input.length > 4000 ? 'Too long' : 'Good length'}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -880,4 +850,4 @@ function generateUUID() {
   });
 }
 
-export default VSCodeIDE;
+export default ProfessionalChatInterface;
