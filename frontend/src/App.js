@@ -14,12 +14,36 @@ const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
 // Fallback free models (dynamically replaced by live list from GET /api/models)
 const FREE_MODELS = [
   {
+    id: 'gemini/gemini-3-flash-preview',
+    name: 'Gemini 3 Flash',
+    type: 'multimodal',
+    context: '1M tokens',
+    description: 'Google AI Studio: Gemini 3 Flash Preview (fast, free tier)',
+    badge: 'Recommended'
+  },
+  {
+    id: 'gemini/gemini-flash-lite-latest',
+    name: 'Gemini Flash-Lite',
+    type: 'general',
+    context: '1M tokens',
+    description: 'Google AI Studio: Gemini Flash-Lite Latest (ultra fast, free tier)',
+    badge: 'Fast'
+  },
+  {
+    id: 'gemini/gemini-3.1-pro-preview',
+    name: 'Gemini 3.1 Pro',
+    type: 'reasoning',
+    context: '1M tokens',
+    description: 'Google AI Studio: Gemini 3.1 Pro Preview (reasoning)',
+    badge: 'Reasoning'
+  },
+  {
     id: 'google/gemma-4-31b-it:free',
     name: 'Gemma 4 31B IT',
     type: 'general',
     context: '262K tokens',
     description: 'Google: Gemma 4 31B IT (free)',
-    badge: 'Recommended'
+    badge: 'Free'
   },
   {
     id: 'z-ai/glm-5.3:free',

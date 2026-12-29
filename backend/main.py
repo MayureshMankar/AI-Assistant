@@ -42,10 +42,10 @@ logger = logging.getLogger(__name__)
 load_dotenv()
 
 # Configuration
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-if not OPENROUTER_API_KEY:
-
-    logger.warning("⚠️ OPENROUTER_API_KEY not found in .env file! Some features may not work.")
+if not GEMINI_API_KEY and not OPENROUTER_API_KEY:
+    logger.warning("⚠️ Neither GEMINI_API_KEY nor OPENROUTER_API_KEY found in environment!")
 
 MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE", 10 * 1024 * 1024))  # 10MB
 UPLOAD_DIR = Path("uploads")
@@ -85,6 +85,31 @@ SUPPORTED_LANGUAGES = {
     "php": {"extension": ".php", "command": ["php"], "timeout": 10},
     "ruby": {"extension": ".rb", "command": ["ruby"], "timeout": 10},
     "bash": {"extension": ".sh", "command": ["bash"], "timeout": 5}
+}
+
+# Verified Google AI Studio (Gemini) models (used when GEMINI_API_KEY is configured)
+GEMINI_MODELS = {
+    "gemini/gemini-3-flash-preview": {
+        "name": "Gemini 3 Flash",
+        "type": "multimodal",
+        "code_analysis": True,
+        "max_tokens": 1048576,
+        "description": "Google AI Studio: Gemini 3 Flash Preview (fast, free tier)"
+    },
+    "gemini/gemini-flash-lite-latest": {
+        "name": "Gemini Flash-Lite",
+        "type": "general",
+        "code_analysis": True,
+        "max_tokens": 1048576,
+        "description": "Google AI Studio: Gemini Flash-Lite Latest (ultra fast, free tier)"
+    },
+    "gemini/gemini-3.1-pro-preview": {
+        "name": "Gemini 3.1 Pro",
+        "type": "reasoning",
+        "code_analysis": True,
+        "max_tokens": 1048576,
+        "description": "Google AI Studio: Gemini 3.1 Pro Preview (reasoning, free tier limits)"
+    }
 }
 
 # Verified live free fallback models from OpenRouter (used if live catalog fetch fails)
@@ -133,7 +158,7 @@ _MODELS_CACHE_TTL_SECONDS = 1800  # 30 minutes
 
 
 async def get_available_free_models(force_refresh: bool = False) -> Dict[str, Dict[str, Any]]:
-    """Fetch live :free models from OpenRouter with caching and fallback."""
+    """Return available Gemini models (when configured) plus live OpenRouter :free models."""
     now = time.time()
     if (
         not force_refresh
@@ -142,47 +167,53 @@ async def get_available_free_models(force_refresh: bool = False) -> Dict[str, Di
     ):
         return _MODELS_CACHE["models"]
 
-    try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.get("https://openrouter.ai/api/v1/models")
-            resp.raise_for_status()
-            payload = resp.json()
+    combined: Dict[str, Dict[str, Any]] = {}
+    if GEMINI_API_KEY:
+        combined.update(GEMINI_MODELS)
 
-        live_models: Dict[str, Dict[str, Any]] = {}
-        for item in payload.get("data", []):
-            model_id = item.get("id", "")
-            # Skip aliases starting with '~' and keep only active ':free' models
-            if not model_id.endswith(":free") or model_id.startswith("~"):
-                continue
-            name = item.get("name") or model_id.split("/")[-1].replace(":free", "").replace("-", " ").title()
-            ctx = item.get("context_length") or 131072
-            model_type = "reasoning" if "reason" in model_id.lower() or "glm" in model_id.lower() or "ultra" in model_id.lower() else (
-                "multimodal" if "vl" in model_id.lower() or "omni" in model_id.lower() else "general"
-            )
-            live_models[model_id] = {
-                "name": name.replace(" (free)", "").strip(),
-                "type": model_type,
-                "code_analysis": True,
-                "max_tokens": ctx,
-                "description": f"{name}" if "(free)" in name.lower() else f"{name} (free)"
-            }
+    if OPENROUTER_API_KEY or not combined:
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get("https://openrouter.ai/api/v1/models")
+                resp.raise_for_status()
+                payload = resp.json()
 
-        if live_models:
-            # Put verified favorites first for a clean default ordering
-            ordered: Dict[str, Dict[str, Any]] = {}
+            live_models: Dict[str, Dict[str, Any]] = {}
+            for item in payload.get("data", []):
+                model_id = item.get("id", "")
+                if not model_id.endswith(":free") or model_id.startswith("~"):
+                    continue
+                name = item.get("name") or model_id.split("/")[-1].replace(":free", "").replace("-", " ").title()
+                ctx = item.get("context_length") or 131072
+                model_type = "reasoning" if "reason" in model_id.lower() or "glm" in model_id.lower() or "ultra" in model_id.lower() else (
+                    "multimodal" if "vl" in model_id.lower() or "omni" in model_id.lower() else "general"
+                )
+                live_models[model_id] = {
+                    "name": name.replace(" (free)", "").strip(),
+                    "type": model_type,
+                    "code_analysis": True,
+                    "max_tokens": ctx,
+                    "description": f"{name}" if "(free)" in name.lower() else f"{name} (free)"
+                }
+
             for preferred_id in ENHANCED_MODELS:
                 if preferred_id in live_models:
-                    ordered[preferred_id] = live_models[preferred_id]
+                    combined[preferred_id] = live_models[preferred_id]
             for mid, info in live_models.items():
-                if mid not in ordered:
-                    ordered[mid] = info
-            _MODELS_CACHE["models"] = ordered
-            _MODELS_CACHE["fetched_at"] = now
-            return ordered
-    except Exception as e:
-        logger.warning(f"Failed to refresh live OpenRouter models, using fallback: {e}")
+                if mid not in combined:
+                    combined[mid] = info
+        except Exception as e:
+            logger.warning(f"Failed to refresh live OpenRouter models, using fallback: {e}")
+            for mid, info in ENHANCED_MODELS.items():
+                if mid not in combined:
+                    combined[mid] = info
 
-    return _MODELS_CACHE["models"] or ENHANCED_MODELS
+    if combined:
+        _MODELS_CACHE["models"] = combined
+        _MODELS_CACHE["fetched_at"] = now
+        return combined
+
+    return _MODELS_CACHE["models"] or {**GEMINI_MODELS, **ENHANCED_MODELS}
 
 # Language detection patterns for auto-detection
 LANGUAGE_PATTERNS = {
@@ -360,14 +391,55 @@ def calculate_complexity(tree) -> int:
             complexity += len(node.values) - 1
     return complexity
 
+async def call_gemini_api(prompt: str, model_id: str, **kwargs) -> str:
+    """Call Google AI Studio Gemini native generateContent API asynchronously."""
+    model_name = model_id.removeprefix("gemini/")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": kwargs.get("temperature", 0.7),
+            "maxOutputTokens": min(int(kwargs.get("max_tokens", 2048)), 8192),
+        },
+    }
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        resp = await client.post(url, params={"key": GEMINI_API_KEY}, json=payload)
+        if resp.status_code != 200:
+            raise RuntimeError(f"Gemini HTTP {resp.status_code}: {resp.text[:300]}")
+        data = resp.json()
+
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise RuntimeError(f"Gemini returned no candidates: {data}")
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    text_out = "\n".join(p.get("text", "") for p in parts if p.get("text"))
+    if not text_out.strip():
+        raise RuntimeError("Gemini returned an empty text response.")
+    return text_out.strip()
+
+
 async def get_ai_response(prompt: str, model: str = None, **kwargs) -> str:
-    """Enhanced AI response with live model fallback and better error handling"""
-    if not OPENROUTER_API_KEY:
-        return "AI service not configured. Please provide a valid OpenRouter API key."
+    """Route requests to Google AI Studio (Gemini) or OpenRouter with live fallback."""
+    if not GEMINI_API_KEY and not OPENROUTER_API_KEY:
+        return "AI service not configured. Please provide GEMINI_API_KEY or OPENROUTER_API_KEY."
 
     available_models = await get_available_free_models()
     if not model or model not in available_models:
         model = next(iter(available_models.keys()), DEFAULT_MODEL)
+
+    # Route Gemini models directly to Google AI Studio
+    if model.startswith("gemini/") and GEMINI_API_KEY:
+        try:
+            return await call_gemini_api(prompt, model, **kwargs)
+        except Exception as e:
+            logger.error(f"Gemini API error for model '{model}': {str(e)}")
+            return f"AI service error ({model}): {str(e)}. Please try another model or retry."
+
+    if not OPENROUTER_API_KEY:
+        if GEMINI_API_KEY:
+            fallback_gemini = next(iter(GEMINI_MODELS.keys()))
+            return await call_gemini_api(prompt, fallback_gemini, **kwargs)
+        return "OpenRouter API key not configured. Please select a Gemini model or set OPENROUTER_API_KEY."
 
     try:
         client = OpenAI(
@@ -442,7 +514,9 @@ async def health_check():
             "models_count": len(available_models),
             "supported_languages": list(LANGUAGE_PATTERNS.keys()),
             "max_context": max((m["max_tokens"] for m in available_models.values()), default=131072),
-            "api_key_configured": bool(OPENROUTER_API_KEY),
+            "api_key_configured": bool(GEMINI_API_KEY or OPENROUTER_API_KEY),
+            "gemini_configured": bool(GEMINI_API_KEY),
+            "openrouter_configured": bool(OPENROUTER_API_KEY),
             "timestamp": datetime.utcnow().isoformat()
         }
     except Exception as e:
